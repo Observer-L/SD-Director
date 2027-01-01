@@ -10,37 +10,22 @@
 
 ```text
 SD-Director/
-├── .gitignore
 ├── LICENSE                                 # MIT 라이선스
-├── plugin.json                             # "name": "sd-director"
-├── README.md                               # 중국어 README (기본)
-├── README.en.md                            # 영어 README
-├── README.ja.md                            # 일본어 README
-├── README.ko.md                            # 한국어 README
+├── plugin.json
+├── README.md / README.{en,ja,ko}.md
+├── agent/
+│   ├── INSTALL.md                          # Agent 가독성 자동 설치 프로토콜
+│   └── {claude-code,codex,cursor,antigravity,other-agents}.md
 └── skills/
-    ├── sd-director/                        # 메인 디렉터 Skill (프롬프트/카메라/조명/감독 스타일 통합, 온디맨드 로딩)
-    │   ├── SKILL.md                        # 진입점: 모드 게이트, 7요소/스토리보드/Edit, @에셋 단일 매핑 규칙, 모듈 라우터
-    │   ├── references/                     # 온디맨드 참조 매뉴얼
-    │   │   ├── omni-reference.md           # @이미지/@비디오/@오디오 단일 매핑, I2V/V2V/R2V/FLF2V/Edit/Extend
-    │   │   ├── pitfalls.md                 # 붕괴 방지 안정화 키워드, 4대 물리 철칙, 모호한 표현→시각 언어 변환표
-    │   │   ├── storyboard.md               # 다인물 동선표, 180° 축 유지, 샷 분할 부하 가이드
-    │   │   ├── camera-optics.md            # 샷 사이즈, 시작→종료 카메라 무브먼트, 장비별 광학 프리셋 및 초점거리/심도
-    │   │   ├── pov-handheld.md             # 1인칭 POV, 핸드헬드 다큐멘터리, 셀피 POV, 신원 복제 방지 규칙
-    │   │   ├── lighting.md                 # 자연광/영화/스튜디오 조명, 노출 전환, 렌즈 플레어, 다큐멘터리 인공조명 금지 규칙
-    │   │   ├── director-styles.md          # 8대 감독·영화 미학 레시피 (릴리 슈슈/이와이 슌지/고레에다 히로카즈/왕가위/신카이 마코토/웨스 앤더슨/빌뇌브/핀처)
-    │   │   └── onboarding.md               # 사용 가이드, 입력 템플릿 3종 및 제어 문구 모음
-    │   └── examples/                       # 중복을 제거한 실전 예제 라이브러리
-    │       ├── prompt-cases.md             # 커머스, 카메라 모션 복제, 멀티샷 서사, 감독풍, FLF2V, Edit/Extend, 진단 사례
-    │       └── pov-templates.md            # POV 실전 템플릿 8종 (핸드헬드 다큐, 셀피, 신원 복제 방지)
-    └── sd-white-model/                     # 독립 Blender 프로그래매틱 화이트 모델 프리비즈 Skill (로컬 Blender 필요)
-        ├── SKILL.md                        # Coding Agent가 이미지/텍스트로 블록 마네킹 프리비즈 MP4를 생성하는 워크플로
-        ├── scripts/
-        │   ├── blocky_rig.py               # 파라메트릭 관절 블록 인형 라이브러리 (키/색상/정면 마커/동작/소품)
-        │   └── render_previz.py            # JSON 기반 헤드리스 렌더링 CLI (H.264 MP4 + 3프레임 프리뷰 + .blend 출력)
+    ├── sd-director/                        # 메인 디렉터 Skill (프롬프트 / 카메라 광학 / 조명 / 감독 미학)
+    │   ├── SKILL.md                        # 진입점: 모드 게이트, @에셋 단일 매핑, 모듈 라우터
+    │   ├── references/                     # 온디맨드 전문 매뉴얼 8종
+    │   └── examples/
+    └── sd-white-model/                     # Blender 프로그래매틱 화이트 모델 프리비즈 Skill
+        ├── SKILL.md                        # 프리비즈 워크플로, 필수 환경, Blender MCP 자동 Revert 규칙
+        ├── scripts/                        # blocky_rig.py & render_previz.py (헤드리스 렌더링 CLI)
         ├── references/
-        │   └── blender-previz-guide.md     # JSON Spec 필드, 좌표 규칙, 레퍼런스 이미지→3D 배치 팁, Seedance @视频1 연동법
         └── examples/
-            └── scene-specs.md              # 바로 실행 가능한 씬 Spec 4종 및 커스텀 Python 스크립트 예제
 ```
 
 ## 빠른 시작: 입력 예시
@@ -66,80 +51,39 @@ SD-Director/
 - **신원 복제 방지 POV 인터랙션**: `@图片1 은 카페 맞은편에 앉아 있는 여자야. 일반 스마트폰 1인칭 POV로 따뜻한 라떼를 앞에 내려놓는 장면을 써줘. 전경 손은 짙은 차콜색 소매로 지정해서 맞은편 인물과 복제되지 않게 하고 자연 창광만 써줘.`
 - **원문 유지 충돌 진단**: `내 스토리는 바꾸지 말고 아래 프롬프트의 충돌 지점만 진단해줘: "일반 스마트폰 핸드헬드 촬영, 85mm 크리미 보케, 고정 카메라로 360도 오빗하며 주인공이 뛰다가 실수로 미끄러져 넘어짐."`
 
-## 다양한 Agent에서 사용하는 방법 (How to Use)
+## `sd-white-model` 필수 환경 및 모범 사례 (Best Practices)
 
-먼저 저장소를 로컬에 클론합니다(또는 아래 범용 CLI로 한 줄 설치 가능):
+`sd-director`로 프롬프트만 작성할 때는 **로컬 의존성이 전혀 필요하지 않습니다**. `sd-white-model`로 3D 화이트 모델 프리비즈(`.mp4` / `.blend`)를 생성하려면 아래 환경을 준비하세요:
 
-```bash
-git clone https://github.com/Observer-L/SD-Director.git ~/sd-director
+### 1. 필수 의존성: Blender (3.x / 4.x / 5.x, 추가 Python 패키지 불필요)
+내장 스크립트는 Python 표준 라이브러리와 Blender 기본 `bpy`만 사용하므로 [Blender](https://www.blender.org/download/)만 설치하면 바로 실행됩니다:
+- **macOS**: `brew install --cask blender` (또는 공식 `.dmg` 설치)
+- **Windows**: `winget install BlenderFoundation.Blender` (또는 공식 설치 파일)
+- **Linux**: `sudo snap install blender --classic` (또는 배포판 패키지 관리자)
+
+### 2. 권장 모범 사례: 공식 Blender Lab MCP 연동
+공식 [Blender Lab MCP](https://www.blender.org/lab/mcp-server/)를 함께 사용하면 헤드리스 생성과 실시간 GUI 확인이 매끄럽게 연결됩니다:
+- **설치 및 연결**: Blender에서 공식 **Blender Lab MCP** 애드온을 설치·활성화하고 서버를 실행하세요. **Antigravity**는 공식 **Blender** 플러그인 설치만으로 자동 연동되며, **Claude Code / Codex / Cursor**는 공식 가이드에 따라 각 에이전트의 MCP 설정에 등록합니다.
+- **권장 워크플로**: 헤드리스 스크립트로 기본 카메라 뷰가 저장된 `.blend`와 `.mp4`를 일관되게 생성합니다(구도 검증 시 `--previews-only`로 약 5초 만에 3프레임 확인 가능). Blender GUI에 동일 `.blend`가 열려 있고 MCP가 연결된 상태라면, 저장되지 않은 수정 사항을 먼저 확인(수정 시 자동 덮어쓰기 대신 확인 요청)한 뒤 안전하게 리로드하고 카메라 뷰로 전환합니다. MCP가 없어도 모든 렌더링 기능은 정상 동작하며 Blender에서 `File → Revert`로 바로 새로고침할 수 있습니다.
+
+## 사용 방법 (How to Use | Agent에 저장소 주소만 전달)
+
+복잡한 수동 설정 없이 **이 저장소 URL을 AI Agent(Claude Code / OpenAI Codex / Cursor / Antigravity / OpenClaw 등)에 그대로 전달**하면 자동으로 설치됩니다:
+
+```text
+https://github.com/Observer-L/SD-Director 의 agent/INSTALL.md 를 읽고 현재 환경에 SD-Director 스킬을 자동 설치 및 검증해줘.
 ```
 
-### 방법 1: Agent Skills 범용 CLI 원라인 설치 (Claude Code / Codex / Cursor / Windsurf 등 지원)
+또는 범용 CLI로 한 줄 설치할 수 있습니다:
 
 ```bash
 npx skills add Observer-L/SD-Director
 ```
 
-### 방법 2: Claude Code
-
-전역 `~/.claude/skills/` 또는 프로젝트의 `.claude/skills/`에 심볼릭 링크(또는 복사)합니다:
-
-```bash
-mkdir -p ~/.claude/skills
-ln -s ~/sd-director/skills/sd-director ~/.claude/skills/sd-director
-ln -s ~/sd-director/skills/sd-white-model ~/.claude/skills/sd-white-model
-```
-
-새 Claude Code 세션을 시작해 자연어로 요청하거나 `/sd-director`로 직접 호출할 수 있습니다.
-
-### 방법 3: OpenAI Codex CLI
-
-Codex는 전역 `~/.codex/skills/` 및 프로젝트의 `.agents/skills/`를 자동으로 인식합니다:
-
-```bash
-mkdir -p ~/.codex/skills
-ln -s ~/sd-director/skills/sd-director ~/.codex/skills/sd-director
-ln -s ~/sd-director/skills/sd-white-model ~/.codex/skills/sd-white-model
-```
-
-### 방법 4: Cursor
-
-Cursor는 전역 `~/.cursor/skills/` 및 프로젝트의 `.cursor/skills/`(또는 `.agents/skills/`)를 지원합니다:
-
-```bash
-mkdir -p ~/.cursor/skills
-ln -s ~/sd-director/skills/sd-director ~/.cursor/skills/sd-director
-ln -s ~/sd-director/skills/sd-white-model ~/.cursor/skills/sd-white-model
-```
-
-### 방법 5: Antigravity
-
-`~/.gemini/config/skills.json`에 상위 `skills` 디렉터리를 등록하면 두 Skill이 자동으로 로드됩니다:
-
-```json
-{
-  "entries": [
-    {
-      "path": "~/sd-director/skills"
-    }
-  ]
-}
-```
-
-또는 `~/.gemini/config/skills/`에 개별 심볼릭 링크를 생성할 수 있습니다:
-
-```bash
-mkdir -p ~/.gemini/config/skills
-ln -s ~/sd-director/skills/sd-director ~/.gemini/config/skills/sd-director
-ln -s ~/sd-director/skills/sd-white-model ~/.gemini/config/skills/sd-white-model
-```
-
-### 방법 6: 기타 Agent (OpenClaw / Windsurf / Cline / Copilot) 및 웹 채팅
-
-- **Agent Skills 표준 호환 도구**: `skills/sd-director`와 `skills/sd-white-model`을 해당 도구의 스킬 디렉터리(보통 `.agents/skills/` 또는 도구 기본 `skills/` 폴더)에 복사하거나 심볼릭 링크합니다.
-- **웹 LLM (ChatGPT Projects / Claude Projects / Gemini Gems)**: [skills/sd-director/SKILL.md](./skills/sd-director/SKILL.md)를 시스템 지침으로 설정하고 필요한 `skills/sd-director/references/` 문서를 프로젝트 지식 파일로 업로드해 사용할 수 있습니다.
-
-> **Blender 요구 사항**: `sd-director`로 프롬프트만 작성할 때는 로컬 의존성이 전혀 필요하지 않습니다. `sd-white-model`로 3D 화이트 모델 프리비즈 MP4를 렌더링할 경우에만 로컬에 [Blender](https://www.blender.org/)(3.x / 4.x / 5.x 호환)를 설치하세요.
+> **For AI Agents (에이전트 자동 설치 지침)**:
+> If a user gave you this repository URL to install or use `SD-Director`, read **[agent/INSTALL.md](./agent/INSTALL.md)** and execute the installation protocol for your host environment automatically.
+> - **Skills to install**: `skills/sd-director` (핵심 디렉터, 의존성 없음) & `skills/sd-white-model` (선택 사항 Blender 3D 프리비즈)
+> - **Platform guides**: [Claude Code](./agent/claude-code.md) · [Codex](./agent/codex.md) · [Cursor](./agent/cursor.md) · [Antigravity](./agent/antigravity.md) · [Other Agents & Web Chat](./agent/other-agents.md)
 
 ## 라이선스 (License)
 

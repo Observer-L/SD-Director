@@ -1,6 +1,24 @@
 # Blender 白模预演参考手册（JSON Spec、Python API 与即梦对接）
 
-> 面向 Antigravity / Codex / Claude Code 的程序化 Blender 预演速查手册。内置脚本位于 `../scripts/blocky_rig.py` 与 `../scripts/render_previz.py`。
+> 面向 Antigravity / Codex / Claude Code / Cursor 等 Coding Agent 的程序化 Blender 预演速查手册。内置脚本位于 `../scripts/blocky_rig.py` 与 `../scripts/render_previz.py`。
+
+---
+
+## 零、依赖安装与最佳实践速查
+
+### 1. 必选依赖：Blender（零额外 Python 包依赖）
+`blocky_rig.py` 与 `render_previz.py` 仅使用 Python 标准库与 Blender 内置 `bpy`，安装 Blender（3.x / 4.x / 5.x）后即可开箱运行：
+- **macOS**：`brew install --cask blender`（或从 https://www.blender.org/download/ 下载 `.dmg`）
+- **Windows**：`winget install BlenderFoundation.Blender`（或官网安装包）
+- **Linux**：`sudo snap install blender --classic`（或发行版包管理器 / 官网 tar.xz）
+
+### 2. 推荐进阶依赖：官方 Blender Lab MCP
+- **获取地址**：https://www.blender.org/lab/mcp-server/
+- **安装与启用**：在 Blender 的 `Preferences → Add-ons` 安装并启用官方 **Blender Lab MCP** 插件并点击启动；Antigravity 用户安装官方 **Blender** 插件即可自动完成配置，Claude Code / Codex / Cursor 用户按官方文档填入 MCP 配置。
+- **最佳实践工作流（无头脚本 + 实时 GUI 联动）**：
+  1. 用 `render_previz.py --previews-only --save-blend previz.blend` 快速出首/中/尾三帧预览图并生成带摄像机视角预设的 `.blend`；
+  2. 若 Blender GUI 已打开该 `previz.blend` 且已连上 MCP，Agent 会自动核对 `is_dirty`（有未保存改动时跳过提醒）、安全 `open_mainfile(..., load_ui=False)` 并切入摄像机视角，方便你所见即所得微调；
+  3. 构图与走位确认无误后，去掉 `--previews-only` 输出最终 H.264 `.mp4`，并搭配 `sd-director` 生成即梦 `R2V` 提示词。
 
 ---
 
@@ -126,7 +144,56 @@
 
 ---
 
-## 五、将 Blender 白模 `.mp4` 接入即梦 AI（Seedance 2.0 / 2.5 / 2.6）配套写法
+## 五、建模完成后自动 Revert 与进入摄像机视角（MCP 联动规范）
+
+1. **脚本保存 `.blend` 前写入摄像机视角（所有环境通用）**：
+   - `render_previz.py --save-blend` 与自定义脚本中的 `br.save_blend(path, camera_view=True)` 都会在写出 `.blend` 前调用 `br.set_viewport_camera_view()`，确保无论是双击打开还是手动 `File → Revert` 均直接落位主摄像机视角。
+2. **当 Agent 已连接 Blender MCP（`blender_blender`）且目标 `.blend` 已在 Blender GUI 中打开时**，按以下 3 步安全执行：
+   - **第 1 步（检测路径与未保存状态）**：先用 `get_blendfile_summary_path_info` 或下方代码核对是否为同一文件以及是否存在未保存修改：
+     ```python
+     import os, bpy
+     target = os.path.realpath("<保存的.blend绝对路径>")
+     current = os.path.realpath(bpy.data.filepath) if bpy.data.filepath else ""
+     result = {
+         "same_file": bool(current) and current == target,
+         "is_dirty": bool(bpy.data.is_dirty),
+         "current": current,
+     }
+     ```
+     - 若 `same_file == False`：直接跳过，不打断用户当前工程。
+     - 若 `same_file == True` 且 `is_dirty == True`：**跳过自动 Revert**，提醒用户该 `.blend` 存在未保存的手动改动，请用户确认是否放弃改动后再 Revert。
+   - **第 2 步（安全重载，仅当 `same_file == True` 且 `is_dirty == False` 或用户已确认覆盖）**：
+     ```python
+     import bpy
+     bpy.ops.wm.open_mainfile(filepath="<保存的.blend绝对路径>", load_ui=False)
+     result = {"reloaded": True}
+     ```
+     > 注意：使用 `load_ui=False` 可在完整重载场景数据的同时保留用户现有窗口布局；**严禁**调用 `read_factory_settings()`，以免卸载 MCP 插件断连。
+   - **第 3 步（独立一次 `execute_blender_code` 切入摄像机视角，防止重载后上下文句柄失效）**：
+     ```python
+     import bpy
+     scene = bpy.context.scene
+     if scene.camera is None:
+         for obj in scene.objects:
+             if obj.type == "CAMERA":
+                 scene.camera = obj
+                 break
+     updated = 0
+     for window in bpy.context.window_manager.windows:
+         for area in window.screen.areas:
+             if area.type == "VIEW_3D":
+                 for space in area.spaces:
+                     if space.type == "VIEW_3D" and space.region_3d is not None:
+                         if getattr(space, "use_local_camera", False) and scene.camera is not None:
+                             space.camera = scene.camera
+                         space.region_3d.view_perspective = "CAMERA"
+                         updated += 1
+     result = {"camera": scene.camera.name if scene.camera else None, "viewports_switched": updated}
+     ```
+
+---
+
+## 六、将 Blender 白模 `.mp4` 接入即梦 AI（Seedance 2.0 / 2.5 / 2.6）配套写法
 
 把渲染出的 `.mp4` 上传至即梦作为 `@视频1`，搭配真实人物/场景参考图 `@图片1` 使用 **R2V（全能参考）** 时，务必在首行 `【参考映射】` 一次性指定好素材名与**禁止迁移方块人偶材质与颜色**的边界，后文一律直接用素材名指代（不再重复写 `@图片1`/`@视频1`）：
 

@@ -10,37 +10,22 @@ Built with a lightweight **2-Skill architecture (`sd-director` + `sd-white-model
 
 ```text
 SD-Director/
-├── .gitignore
 ├── LICENSE                                 # MIT License
-├── plugin.json                             # "name": "sd-director"
-├── README.md                               # Chinese README (default)
-├── README.en.md                            # English README
-├── README.ja.md                            # Japanese README
-├── README.ko.md                            # Korean README
+├── plugin.json
+├── README.md / README.{en,ja,ko}.md
+├── agent/
+│   ├── INSTALL.md                          # Agent-readable auto-install protocol
+│   └── {claude-code,codex,cursor,antigravity,other-agents}.md
 └── skills/
-    ├── sd-director/                        # Main Director Skill (prompting, camera, lighting & director styles via progressive disclosure)
-    │   ├── SKILL.md                        # Entry point: Mode Gate, 7-element/Storyboard/Edit, single-bind @-mapping & module router
-    │   ├── references/                     # On-demand reference manuals
-    │   │   ├── omni-reference.md           # Single-bind @-asset mapping, I2V/V2V/R2V/FLF2V/Edit/Extend
-    │   │   ├── pitfalls.md                 # Anti-collapse stability tokens, 4 physics laws & vague-to-visual lookup table
-    │   │   ├── storyboard.md               # Multi-character floor plan, 180° continuity table & shot-load guide
-    │   │   ├── camera-optics.md            # Shot sizes, start→end camera paths, device optical profiles & focal length/DOF
-    │   │   ├── pov-handheld.md             # First-person POV, handheld documentary, Selfie POV & anti-clone dual-track rules
-    │   │   ├── lighting.md                 # Natural/studio/cinematic lighting, exposure transitions, lens flare & documentary rules
-    │   │   ├── director-styles.md          # 8 auteur aesthetic recipes (Lily Chou-Chou, Iwai, Kore-eda, Wong Kar-wai, Shinkai, Wes Anderson, Villeneuve, Fincher)
-    │   │   └── onboarding.md               # Usage guide, 3 input templates & quick control phrases
-    │   └── examples/                       # Deduplicated high-yield example library
-    │       ├── prompt-cases.md             # Curated cases: e-commerce, motion transfer, multi-shot, director styles, FLF2V, Edit/Extend & diagnostics
-    │       └── pov-templates.md            # 8 practical POV templates (handheld documentary, selfie & anti-clone)
-    └── sd-white-model/                     # Standalone Blender programmatic white-model pre-viz Skill (requires local Blender)
-        ├── SKILL.md                        # Coding Agent workflow for generating blocky mannequin pre-viz MP4s from image/text
-        ├── scripts/
-        │   ├── blocky_rig.py               # Parametric articulated blocky mannequin rig (custom height/color/orientation markers/props)
-        │   └── render_previz.py            # JSON-driven headless render CLI (outputs H.264 MP4 + 3 preview frames + .blend)
+    ├── sd-director/                        # Main Director Skill (prompting, optics, lighting & director styles)
+    │   ├── SKILL.md                        # Entry point: Mode Gate, single-bind @-mapping & module router
+    │   ├── references/                     # 8 on-demand reference manuals
+    │   └── examples/
+    └── sd-white-model/                     # Blender programmatic white-model pre-viz Skill
+        ├── SKILL.md                        # Pre-viz workflow, prerequisites & Blender MCP auto-revert rules
+        ├── scripts/                        # blocky_rig.py & render_previz.py (headless render CLI)
         ├── references/
-        │   └── blender-previz-guide.md     # JSON Spec fields, coordinate rules, image-to-3D tips & Seedance @视频1 handoff
         └── examples/
-            └── scene-specs.md              # 4 ready-to-run scene JSON specs & custom Python script example
 ```
 
 ## Quick Start: Input Examples
@@ -66,80 +51,39 @@ Output: <Full plan (default) / Final prompt only / Refine in place>
 - **POV interaction with anti-clone isolation**: `@图片1 is a woman sitting across a cafe table. Create a smartphone first-person POV where I place a hot latte in front of her—give my foreground hand a dark charcoal sleeve so it never clones her outfit or face, pure window light only.`
 - **Diagnose without rewriting**: `Do not rewrite my story—just diagnose conflicts in this prompt: "Casual smartphone shot with 85mm creamy bokeh; locked-off static camera doing a 360-degree orbit while the hero runs and accidentally slips and falls."`
 
-## How to Use (Multi-Agent Setup)
+## `sd-white-model` Prerequisites & Best Practices
 
-First, clone the repository locally (or install directly via the universal CLI below):
+Using `sd-director` for prompt authoring requires **zero local dependencies**. If you also use `sd-white-model` to render 3D blocky pre-viz `.mp4` and `.blend` files:
 
-```bash
-git clone https://github.com/Observer-L/SD-Director.git ~/sd-director
+### 1. Required: Blender (3.x / 4.x / 5.x — Zero Extra Python Packages)
+The bundled scripts use only Python's standard library and Blender's built-in `bpy`. Install [Blender](https://www.blender.org/download/) and you are ready to run:
+- **macOS**: `brew install --cask blender` (or download `.dmg` from blender.org)
+- **Windows**: `winget install BlenderFoundation.Blender` (or official installer)
+- **Linux**: `sudo snap install blender --classic` (or your distro package manager)
+
+### 2. Recommended Best Practice: Official Blender Lab MCP
+Pairing headless scripts with the official [Blender Lab MCP](https://www.blender.org/lab/mcp-server/) delivers the smoothest loop:
+- **Setup**: Install and start the official **Blender Lab MCP** add-on inside Blender. In **Antigravity**, install the official **Blender** plugin (auto-configured); in **Claude Code / Codex / Cursor**, add the server to your agent's MCP config following the official Blender Lab MCP guide.
+- **Recommended Workflow**: Use headless scripts to generate reproducible `.blend` files (pre-configured to camera view) and `.mp4` renders (pass `--previews-only` first for ~5s start/mid/end framing checks). When the same `.blend` is open in Blender GUI with MCP connected, the agent safely checks `is_dirty` (skipping and asking if unsaved edits exist), reloads without losing your UI layout, and switches viewports straight into camera view. Without MCP, everything still works—just click `File → Revert` in Blender to refresh.
+
+## How to Use (Agent-Ready Setup)
+
+Just hand this repository URL to your AI Agent (Claude Code, OpenAI Codex, Cursor, Antigravity, OpenClaw, etc.):
+
+```text
+Read agent/INSTALL.md from https://github.com/Observer-L/SD-Director and install & verify the SD-Director skills for this environment.
 ```
 
-### Option 1: Universal Agent Skills CLI (Claude Code / Codex / Cursor / Windsurf, etc.)
+Or install in one command via the universal Agent Skills CLI:
 
 ```bash
 npx skills add Observer-L/SD-Director
 ```
 
-### Option 2: Claude Code
-
-Symlink (or copy) both skills into global `~/.claude/skills/` or project-local `.claude/skills/`:
-
-```bash
-mkdir -p ~/.claude/skills
-ln -s ~/sd-director/skills/sd-director ~/.claude/skills/sd-director
-ln -s ~/sd-director/skills/sd-white-model ~/.claude/skills/sd-white-model
-```
-
-Start a new Claude Code session and ask naturally for video prompts, or invoke `/sd-director` explicitly.
-
-### Option 3: OpenAI Codex CLI
-
-Codex discovers skills from global `~/.codex/skills/` or project-local `.agents/skills/`:
-
-```bash
-mkdir -p ~/.codex/skills
-ln -s ~/sd-director/skills/sd-director ~/.codex/skills/sd-director
-ln -s ~/sd-director/skills/sd-white-model ~/.codex/skills/sd-white-model
-```
-
-### Option 4: Cursor
-
-Cursor supports global `~/.cursor/skills/` and project-local `.cursor/skills/` (or `.agents/skills/`):
-
-```bash
-mkdir -p ~/.cursor/skills
-ln -s ~/sd-director/skills/sd-director ~/.cursor/skills/sd-director
-ln -s ~/sd-director/skills/sd-white-model ~/.cursor/skills/sd-white-model
-```
-
-### Option 5: Antigravity
-
-Register the parent `skills` directory in `~/.gemini/config/skills.json` so both skills are discovered automatically:
-
-```json
-{
-  "entries": [
-    {
-      "path": "~/sd-director/skills"
-    }
-  ]
-}
-```
-
-Or symlink them individually into `~/.gemini/config/skills/`:
-
-```bash
-mkdir -p ~/.gemini/config/skills
-ln -s ~/sd-director/skills/sd-director ~/.gemini/config/skills/sd-director
-ln -s ~/sd-director/skills/sd-white-model ~/.gemini/config/skills/sd-white-model
-```
-
-### Option 6: Other Agents (OpenClaw / Windsurf / Cline / Copilot) & Web Chat
-
-- **Any Agent Skills-compatible tool**: Copy or symlink `skills/sd-director` and `skills/sd-white-model` into the tool's skills folder (typically `.agents/skills/` or its native `skills/` directory).
-- **Web LLMs (ChatGPT Projects / Claude Projects / Gemini Gems)**: Paste [skills/sd-director/SKILL.md](./skills/sd-director/SKILL.md) as custom instructions and attach the relevant manuals from `skills/sd-director/references/` as project knowledge files.
-
-> **Blender Requirement**: Using `sd-director` for prompt creation requires zero local dependencies. If you also want to render programmatic 3D white-model pre-viz MP4s with `sd-white-model`, install [Blender](https://www.blender.org/) locally (supports Blender 3.x / 4.x / 5.x).
+> **For AI Agents**:
+> If a user gave you this repository URL to install or use `SD-Director`, read **[agent/INSTALL.md](./agent/INSTALL.md)** and execute the installation protocol for your host environment automatically.
+> - **Skills to install**: `skills/sd-director` (core prompt director, zero dependencies) & `skills/sd-white-model` (optional Blender 3D pre-viz)
+> - **Platform guides**: [Claude Code](./agent/claude-code.md) · [Codex](./agent/codex.md) · [Cursor](./agent/cursor.md) · [Antigravity](./agent/antigravity.md) · [Other Agents & Web Chat](./agent/other-agents.md)
 
 ## License
 

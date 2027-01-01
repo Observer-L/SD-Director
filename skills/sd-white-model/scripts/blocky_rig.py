@@ -1267,6 +1267,52 @@ def render_preview_frames(
     return out_paths
 
 
+def set_viewport_camera_view(camera_obj=None) -> int:
+    """Switch all VIEW_3D regions across loaded screens into active CAMERA view.
+
+    Works both in headless `--background` mode (persisting camera view inside saved
+    `.blend` files) and inside an interactive Blender GUI session.
+    """
+    scene = bpy.context.scene
+    if camera_obj is not None:
+        scene.camera = camera_obj
+    elif scene.camera is None:
+        for obj in scene.objects:
+            if obj.type == "CAMERA":
+                scene.camera = obj
+                break
+
+    updated = 0
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            for space in area.spaces:
+                if space.type != "VIEW_3D":
+                    continue
+                if getattr(space, "use_local_camera", False) and scene.camera is not None:
+                    space.camera = scene.camera
+                r3d = getattr(space, "region_3d", None)
+                if r3d is not None:
+                    r3d.view_perspective = "CAMERA"
+                    updated += 1
+    return updated
+
+
+def save_blend(output_path: str, *, camera_view: bool = True) -> str:
+    """Save the current scene to `.blend`, optionally locking 3D viewports to CAMERA view."""
+    import os
+
+    blend_abs = os.path.abspath(output_path)
+    os.makedirs(os.path.dirname(blend_abs), exist_ok=True)
+    scene = bpy.context.scene
+    scene.frame_set(scene.frame_start)
+    if camera_view:
+        set_viewport_camera_view()
+    bpy.ops.wm.save_as_mainfile(filepath=blend_abs)
+    return blend_abs
+
+
 def render_mp4(output_path: str) -> str:
     """Render full animation as H.264 MP4 ready for Seedance (即梦AI) upload."""
     import os

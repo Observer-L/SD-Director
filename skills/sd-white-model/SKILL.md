@@ -18,6 +18,32 @@ description: >-
 
 > **核心定位**：不是让即梦靠文字猜白模，而是由 Coding Agent 在本地用 Blender 精准建出**带正面朝向标识的方块关节人偶**（支持任意自定义**身高**与**颜色**，多人可分色防串人）+ 极简几何占位场景 + 精准关键帧动作与运镜，渲染出即梦可直接消费的标准 `.mp4`，并按需附带配套的即梦 `R2V` 提示词。
 
+## 0. 前置依赖与最佳实践（Prerequisites & Best Practices）
+
+### 必选依赖（本地渲染必需）
+- **Blender 3.x / 4.x / 5.x**（内置 Python 与 `bpy`，**无需 `pip install` 任何第三方 Python 包**）：
+  - **官网下载**：https://www.blender.org/download/
+  - **macOS**：`brew install --cask blender`（默认路径 `/Applications/Blender.app/Contents/MacOS/Blender`）
+  - **Windows**：`winget install BlenderFoundation.Blender`（默认路径 `C:\Program Files\Blender Foundation\Blender *\blender.exe`）
+  - **Linux**：`sudo snap install blender --classic` 或使用发行版包管理器 / 官网压缩包
+  - **验证安装**：运行 `<BLENDER_BIN> --version` 确认可正常输出版本号。
+- 若本机未安装 Blender，**直接指引用户按上述方式安装后重试**，不要擅自替用户下载安装包。
+
+### 推荐配置：官方 Blender Lab MCP（最佳体验）
+- **为什么推荐**：无头脚本负责可复现地生成白模 `.blend` 与 `.mp4`；接入官方 **Blender Lab MCP**（https://www.blender.org/lab/mcp-server/）后，建模完毕时若 Blender GUI 正打开该 `.blend`，Agent 可**自动检测未保存修改、安全 Revert 重载并切入摄像机视角**，还能直接截视口图与微调场景，形成「脚本出初稿 → GUI 实时看摄像机视角 → 快速微调 → 渲染 MP4」的闭环。
+- **安装步骤**：
+  1. 在 Blender 中安装并启用官方 **Blender Lab MCP** 插件并启动服务（详见 https://www.blender.org/lab/mcp-server/）。
+  2. 在你的 Agent 中接入该 MCP Server：
+     - **Antigravity**：在 **Plugins** 中安装官方 **Blender** 插件即可自动完成客户端配置；
+     - **Claude Code / OpenAI Codex / Cursor 等支持 MCP 的 Agent**：按官方 Blender Lab MCP 文档将 server 配置写入对应客户端的 MCP 配置中。
+- **无 MCP 也能完整使用**：未安装 Blender MCP 时，所有白模建模、三帧预览、MP4 渲染与 `.blend` 摄像机视角预设仍可 100% 独立运行，仅需在 Blender 中手动点击 `File → Revert` 刷新。
+
+### 渲染与工作流最佳实践
+1. **先三帧验收、再出全片**：首次搭景或大改动时先加 `--previews-only`（约 5 秒出首/中/尾三帧 PNG）检查脚底贴地、构图与朝向，无误后再渲染完整 `.mp4`。
+2. **始终附带 `--save-blend`**：保留可二次手调的 `.blend` 工程，且脚本保存前会自动切至起始帧与摄像机视角。
+3. **按硬件选渲染引擎**：沙盒/无 GPU 环境默认 `CYCLES`（CPU + 降噪、`960×540`、`samples=12`）最稳零崩溃；本机有独立显卡或 Apple Silicon 且非沙盒时改 `"engine": "EEVEE"` 秒级出片。
+4. **多人必分色**：2 人及以上同框严格分配高对比度不同颜色（内置色差护栏自动兜底），杜绝即梦识别为同一人分身。
+
 ## 1. 标准人偶造型与参数约定
 
 内置可复用建模与动画库 [scripts/blocky_rig.py](./scripts/blocky_rig.py) 复刻标准方块关节低模人偶结构：
@@ -83,6 +109,16 @@ description: >-
    - **多人场景下，是否每名人物都拥有肉眼清晰可区分的不同颜色（绝对无同色/近色撞车）？**
    - 镜头移动是否平滑克制、无穿墙遮挡？
    发现构图或姿态问题时，微调 JSON 坐标/角度后重渲，直到无误再交付。
+
+3. **建模完成后的 `.blend` 摄像机视角与自动 Revert 联动规则（必做检查）**：
+   - **脚本层默认预设（全环境生效）**：保存 `.blend` 时必须使用 `br.save_blend(path, camera_view=True)`（`render_previz.py --save-blend` 已内置），在写出文件前自动将 `VIEW_3D` 视口切入 `CAMERA` 视角并定位至起始帧。
+   - **已连接 Blender MCP（如 `blender_blender`）且产出了 `.blend` 时**：
+     1. **同文件路径比对 + 脏状态检查**：先调用 `get_blendfile_summary_path_info`（或 `execute_blender_code` 读取 `bpy.data.filepath` 与 `bpy.data.is_dirty`），用 `os.path.realpath()` 比对当前 Blender GUI 打开的文件是否就是刚保存的目标 `.blend`；若打开的是其他工程或未打开文件，**直接跳过**，绝不打断用户当前工程。
+     2. **未保存改动保护（铁律）**：若路径一致但 `bpy.data.is_dirty == True`，**必须跳过自动 Revert**，在回复中明确提醒用户该文件存在未保存的手动改动，询问是否放弃未保存改动后再执行 Revert。
+     3. **两步安全重载并进入摄像机视角**（当路径一致且 `is_dirty == False`，或用户已明确确认覆盖时）：
+        - 第 1 步：通过 `execute_blender_code` 执行 `bpy.ops.wm.open_mainfile(filepath=target_blend, load_ui=False)` 重载磁盘最新模型（保留用户现有 UI 布局；**严禁**调用 `read_factory_settings()`，防止卸载 MCP 插件断连）；
+        - 第 2 步：在**独立的一条** `execute_blender_code` 调用中遍历当前窗口内所有 `VIEW_3D` 视口，将 `space.region_3d.view_perspective = 'CAMERA'`（分两步避免重载后上下文句柄失效；标准代码见 [references/blender-previz-guide.md](./references/blender-previz-guide.md)）。
+   - **未连接 Blender MCP 时（如纯命令行 Codex / 未开插件）**：静默跳过自动 Revert，并在交付摘要中附注一句「已在 `.blend` 中预设摄像机视角；如 Blender 已打开该文件，点击 `File → Revert` 即可刷新」。
 
 ### 步骤 5：交付成果与可选即梦配套提示词
 向用户交付：

@@ -211,6 +211,7 @@ br.pose_character(hero, 85, facing_deg=-90, head_yaw=0, shoulder_R_pitch=85, elb
 br.pose_character(hero, 120, facing_deg=-90, head_yaw=0, shoulder_R_pitch=85, elbow_R_bend=8)
 
 br.setup_camera(start_pos=(3.0, -3.4, 1.55), start_target=(0.0, 0.3, 0.95), end_pos=(2.2, -1.6, 1.5), end_target=(0.0, 1.2, 0.95), lens_mm=45, start_frame=start_f, end_frame=end_f)
+br.save_blend("./custom_previz.blend", camera_view=True)
 br.render_preview_frames("./previews", [1, 60, 120])
 br.render_mp4("./custom_previz.mp4")
 ```

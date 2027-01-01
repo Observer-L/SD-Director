@@ -202,9 +202,7 @@ def main() -> None:
     start_frame, end_frame = build_from_spec(spec)
 
     if args.save_blend:
-        blend_abs = os.path.abspath(args.save_blend)
-        os.makedirs(os.path.dirname(blend_abs), exist_ok=True)
-        bpy.ops.wm.save_as_mainfile(filepath=blend_abs)
+        blend_abs = br.save_blend(args.save_blend, camera_view=True)
         print("SAVED_BLEND:", blend_abs)
 
     if args.preview_dir:
