@@ -1,6 +1,6 @@
 """Parametric blocky articulated pre-viz mannequin & scene builder for Blender.
 
-Designed for generating clean, fast, Seedance 2.0 (即梦AI) ready pre-viz
+Designed for generating clean, fast, Seedance 2.0 / 2.5 / 2.6 (即梦AI) ready pre-viz
 white-model / color-coded mannequin videos via headless Blender (3.6 / 4.x / 5.x).
 
 Coordinate convention:
@@ -113,7 +113,7 @@ def ensure_distinct_character_colors(
     """Enforce distinct high-contrast colors across all characters in a multi-actor scene.
 
     Mutates character dicts in place when duplicates or overly similar colors are
-    detected, preventing Seedance 2.0 from confusing distinct actors as clones.
+    detected, preventing Seedance 2.0 / 2.5 / 2.6 from confusing distinct actors as clones.
     Returns a list of (actor_name, old_color, new_color) reassignments made.
     """
     if len(characters) <= 1:

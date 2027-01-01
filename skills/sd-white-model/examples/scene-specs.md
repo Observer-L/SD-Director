@@ -193,7 +193,7 @@
 
 ```python
 import os, sys
-sys.path.insert(0, os.path.abspath("skills/seedance-white-model/scripts"))
+sys.path.insert(0, os.path.abspath("skills/sd-white-model/scripts"))
 import blocky_rig as br
 
 br.reset_scene()

@@ -1,9 +1,9 @@
 ---
-name: seedance-white-model
+name: sd-white-model
 description: >-
   Programmatically generate simple 3D blocky white-model / color-coded
   mannequin pre-viz videos (MP4) using headless Blender Python (bpy) for
-  ByteDance Seedance 2.0 (即梦AI) @视频1 motion, blocking, and camera transfer.
+  ByteDance Seedance 2.0 / 2.5 / 2.6 (即梦AI) @视频1 motion, blocking, and camera transfer.
   Designed for coding agents (Antigravity, Codex, Claude Code) to turn a
   reference image or text description into an articulated low-poly blocky
   mannequin video with customizable height, color, orientation visor/chest
@@ -14,7 +14,7 @@ description: >-
 
 # Seedance Blender White-Model Pre-Viz Generator（Blender 程序化白模视频生成）
 
-由 **Antigravity / Codex / Claude Code** 直接驱动 **本地 Blender（无头 Python 渲染）**，把用户的**参考图片**或**文字/分镜描述**快速生成干净、可控、物理准确的 **3D 方块关节低模预演视频（H.264 MP4）**，直接上传至 **即梦 AI（Seedance 2.0）** 作为 **`@视频1`**（运镜/走位/动作复刻母版）。
+由 **Antigravity / Codex / Claude Code** 直接驱动 **本地 Blender（无头 Python 渲染）**，把用户的**参考图片**或**文字/分镜描述**快速生成干净、可控、物理准确的 **3D 方块关节低模预演视频（H.264 MP4）**，直接上传至 **即梦 AI（Seedance 2.0 / 2.5 / 2.6）** 作为 **`@视频1`**（运镜/走位/动作复刻母版）。
 
 > **核心定位**：不是让即梦靠文字猜白模，而是由 Coding Agent 在本地用 Blender 精准建出**带正面朝向标识的方块关节人偶**（支持任意自定义**身高**与**颜色**，多人可分色防串人）+ 极简几何占位场景 + 精准关键帧动作与运镜，渲染出即梦可直接消费的标准 `.mp4`，并按需附带配套的即梦 `R2V` 提示词。
 
@@ -88,12 +88,11 @@ description: >-
 向用户交付：
 1. **成品路径**：生成的 `.mp4` 白模视频路径、可二次微调的 `.json` / `.py` 脚本路径及 `.blend` 工程路径（如已保存）。
 2. **关键参数摘要**：画幅、分辨率、帧率时长、角色身高与颜色映射表（例如 `红色人偶 = 1.80m 主角甲`、`白色人偶 = 1.62m 主角乙`）。
-3. **可选即梦 AI（Seedance 2.0）配套 `R2V` 提示词**（若用户准备直接喂给即梦使用）：协同调用 `seedance-prompt`（[../seedance-prompt/SKILL.md](../seedance-prompt/SKILL.md)），严格按标准结构化标签格式输出——在首行 `【参考映射】` 一次性绑定 `@视频1 = 白模预演参考`（写明**禁止迁移方块低模外观、颜色、眼带与网格地面**，仅复用走位、动作节奏与运镜轨迹）及各 `@图片` 角色名，后文一律直接用素材名指代，绝不重复写 `@素材`！
+3. **可选即梦 AI（Seedance 2.0 / 2.5 / 2.6）配套 `R2V` 提示词**（若用户准备直接喂给即梦使用）：协同调用 `sd-director`（[../sd-director/SKILL.md](../sd-director/SKILL.md)），严格按标准结构化标签格式输出——在首行 `【参考映射】` 一次性绑定 `@视频1 = 白模预演参考`（写明**禁止迁移方块低模外观、颜色、眼带与网格地面**，仅复用走位、动作节奏与运镜轨迹）及各 `@图片` 角色名，后文一律直接用素材名指代，绝不重复写 `@素材`！
 
 ## 3. 按需查阅参考文档与协同 Skill
 
 - **JSON Spec 完整字段、Python `blocky_rig` API、坐标与旋转符号规范、参考图转坐标指南**：[references/blender-previz-guide.md](./references/blender-previz-guide.md)
 - **4 套可直接运行的场景 Spec / 脚本范例 + 配套即梦 `R2V` 提示词**：[examples/scene-specs.md](./examples/scene-specs.md)
 - **跨 Skill 协同**：
-  - 需要把渲染好的白模 `.mp4` 写成即梦 `@视频1` 完整 `R2V / V2V` 成片提示词时，协同调用 `seedance-prompt`（[../seedance-prompt/SKILL.md](../seedance-prompt/SKILL.md)）
-  - 需要专业运镜起点→终点设计或焦段透视参考时，协同调用 `seedance-camera`（[../seedance-camera/SKILL.md](../seedance-camera/SKILL.md)）
+  - 需要把渲染好的白模 `.mp4` 写成即梦 `@视频1` 完整 `R2V / V2V` 成片提示词，或参考专业运镜起点→终点与焦段透视时，协同调用 `sd-director`（[../sd-director/SKILL.md](../sd-director/SKILL.md) / [camera-optics.md](../sd-director/references/camera-optics.md)）

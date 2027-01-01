@@ -4,7 +4,7 @@ Usage:
     BLENDER_USER_RESOURCES=/tmp/blender_user \
       /Applications/Blender.app/Contents/MacOS/Blender \
       --background --factory-startup \
-      --python skills/seedance-white-model/scripts/render_previz.py -- \
+      --python skills/sd-white-model/scripts/render_previz.py -- \
       --spec scene.json --output out.mp4 [--preview-dir ./previews] [--save-blend out.blend]
 """
 

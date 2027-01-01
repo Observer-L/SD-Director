@@ -115,7 +115,7 @@
    BLENDER_USER_RESOURCES=/tmp/blender_user \
      /Applications/Blender.app/Contents/MacOS/Blender \
      --background --factory-startup \
-     --python skills/seedance-white-model/scripts/render_previz.py -- \
+     --python skills/sd-white-model/scripts/render_previz.py -- \
      --spec scene.json \
      --output previz.mp4 \
      --preview-dir ./previews
@@ -126,7 +126,7 @@
 
 ---
 
-## 五、将 Blender 白模 `.mp4` 接入即梦 AI（Seedance 2.0）配套写法
+## 五、将 Blender 白模 `.mp4` 接入即梦 AI（Seedance 2.0 / 2.5 / 2.6）配套写法
 
 把渲染出的 `.mp4` 上传至即梦作为 `@视频1`，搭配真实人物/场景参考图 `@图片1` 使用 **R2V（全能参考）** 时，务必在首行 `【参考映射】` 一次性指定好素材名与**禁止迁移方块人偶材质与颜色**的边界，后文一律直接用素材名指代（不再重复写 `@图片1`/`@视频1`）：
 
