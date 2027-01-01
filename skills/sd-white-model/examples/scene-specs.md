@@ -11,12 +11,9 @@
 ```json
 {
   "render": {
+    "preset": "balanced",
     "aspect": "16:9",
-    "resolution": [960, 540],
-    "fps": 24,
-    "duration_sec": 4.0,
-    "engine": "CYCLES",
-    "samples": 12
+    "duration_sec": 4.0
   },
   "environment": {
     "style": "podium",
@@ -56,12 +53,9 @@
 ```json
 {
   "render": {
+    "preset": "balanced",
     "aspect": "16:9",
-    "resolution": [960, 540],
-    "fps": 24,
-    "duration_sec": 5.0,
-    "engine": "CYCLES",
-    "samples": 12
+    "duration_sec": 5.0
   },
   "environment": {
     "style": "grid"
@@ -121,12 +115,9 @@
 ```json
 {
   "render": {
+    "preset": "balanced",
     "aspect": "9:16",
-    "resolution": [540, 960],
-    "fps": 24,
-    "duration_sec": 5.0,
-    "engine": "CYCLES",
-    "samples": 12
+    "duration_sec": 5.0
   },
   "environment": {
     "style": "grid"
@@ -197,7 +188,7 @@ sys.path.insert(0, os.path.abspath("skills/sd-white-model/scripts"))
 import blocky_rig as br
 
 br.reset_scene()
-start_f, end_f = br.configure_render(aspect="16:9", resolution=(960, 540), fps=24, duration_sec=5.0, engine="CYCLES", samples=12)
+start_f, end_f = br.configure_render(preset="balanced", aspect="16:9", duration_sec=5.0)
 br.build_environment(style="grid")
 br.add_prop("car", "Sedan", location=(-1.8, 1.2, 0.0), rotation_z_deg=15, size=(1.85, 4.3, 1.45))
 

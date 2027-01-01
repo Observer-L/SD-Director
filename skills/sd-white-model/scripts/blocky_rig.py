@@ -12,6 +12,7 @@ Coordinate convention:
 from __future__ import annotations
 
 import math
+import sys
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import bpy
@@ -904,12 +905,63 @@ def animate_sit(
 # ---------------------------------------------------------------------------
 
 
+def _add_geometry_grid(
+    *,
+    half_extent: float = 24.0,
+    step: float = 1.0,
+    line_width: float = 0.025,
+    z_offset: float = 0.002,
+    grid_color: Union[str, Sequence[float]] = "#B4BDCB",
+) -> bpy.types.Object:
+    """Create a single lightweight flat mesh of 1m grid lines (visible in Workbench & viewport)."""
+    verts: List[Tuple[float, float, float]] = []
+    faces: List[Tuple[int, int, int, int]] = []
+    hw = line_width * 0.5
+    count = int(round(half_extent / step))
+    for i in range(-count, count + 1):
+        coord = i * step
+        # Line parallel to Y at X = coord
+        base = len(verts)
+        verts.extend(
+            [
+                (coord - hw, -half_extent, z_offset),
+                (coord + hw, -half_extent, z_offset),
+                (coord + hw, half_extent, z_offset),
+                (coord - hw, half_extent, z_offset),
+            ]
+        )
+        faces.append((base, base + 1, base + 2, base + 3))
+        # Line parallel to X at Y = coord
+        base = len(verts)
+        verts.extend(
+            [
+                (-half_extent, coord - hw, z_offset),
+                (half_extent, coord - hw, z_offset),
+                (half_extent, coord + hw, z_offset),
+                (-half_extent, coord + hw, z_offset),
+            ]
+        )
+        faces.append((base, base + 1, base + 2, base + 3))
+
+    mesh = bpy.data.meshes.new("PrevizGridLinesMesh")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new("PrevizGridLines", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.data.materials.append(make_matte_material("PrevizGridLineMat", grid_color, roughness=0.95))
+    if hasattr(obj, "visible_shadow"):
+        obj.visible_shadow = False
+    _set_flat_shading(obj)
+    return obj
+
+
 def build_environment(
     style: str = "grid",
     bg_color: Union[str, Sequence[float]] = "#DCE1EA",
     floor_color: Union[str, Sequence[float]] = "#E6E9F0",
     grid_color: Union[str, Sequence[float]] = "#B4BDCB",
     podium_size: Tuple[float, float, float] = (2.2, 2.2, 0.25),
+    geometry_grid: Optional[bool] = None,
 ) -> None:
     """Build a clean studio/grid/podium pre-viz environment and neutral lighting."""
     scene = bpy.context.scene
@@ -963,6 +1015,14 @@ def build_environment(
         nt.links.new(brick.outputs["Color"], bsdf.inputs["Base Color"])
         nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
         floor.data.materials.append(mat)
+        # Workbench does not evaluate shader nodes; overlay lightweight geometry grid lines
+        use_geo_grid = (
+            bool(geometry_grid)
+            if geometry_grid is not None
+            else (scene.render.engine == "BLENDER_WORKBENCH")
+        )
+        if use_geo_grid:
+            _add_geometry_grid(grid_color=grid_color)
     else:
         floor.data.materials.append(make_matte_material("PrevizFloorMat", floor_color, roughness=0.92))
 
@@ -979,8 +1039,10 @@ def build_environment(
         _set_flat_shading(pod)
         floor.location = (0.0, 0.0, -pz)
 
+    secondary_shadows = bool(scene.get("_previz_secondary_shadows", False))
+
     # Clean neutral 3-point soft lighting (pure white, balanced so white models never clip)
-    # 1. Key sun from front-top-left
+    # 1. Key sun from front-top-left (always casts grounded contact shadows)
     key_data = bpy.data.lights.new("KeyLight", type="SUN")
     key_data.energy = 1.65
     key_data.angle = math.radians(14.0)
@@ -992,6 +1054,8 @@ def build_environment(
     fill_data = bpy.data.lights.new("FillLight", type="AREA")
     fill_data.energy = 55.0
     fill_data.size = 6.0
+    if hasattr(fill_data, "use_shadow"):
+        fill_data.use_shadow = secondary_shadows
     fill_obj = bpy.data.objects.new("FillLight", fill_data)
     fill_obj.location = (5.0, -4.0, 3.5)
     fill_obj.rotation_euler = (math.radians(65), 0.0, math.radians(50))
@@ -1001,6 +1065,8 @@ def build_environment(
     rim_data = bpy.data.lights.new("RimLight", type="AREA")
     rim_data.energy = 45.0
     rim_data.size = 5.0
+    if hasattr(rim_data, "use_shadow"):
+        rim_data.use_shadow = secondary_shadows
     rim_obj = bpy.data.objects.new("RimLight", rim_data)
     rim_obj.location = (-3.5, 5.5, 4.0)
     rim_obj.rotation_euler = (math.radians(-120), 0.0, math.radians(-30))
@@ -1163,31 +1229,208 @@ ASPECT_RESOLUTIONS: Dict[str, Tuple[int, int]] = {
     "21:9": (1344, 576),
 }
 
+RESOLUTION_TIERS: Dict[str, Dict[str, Tuple[int, int]]] = {
+    "480p": {
+        "16:9": (854, 480),
+        "9:16": (480, 854),
+        "1:1": (512, 512),
+        "4:3": (640, 480),
+        "3:4": (480, 640),
+        "21:9": (896, 384),
+    },
+    "540p": {
+        "16:9": (960, 540),
+        "9:16": (540, 960),
+        "1:1": (640, 640),
+        "4:3": (768, 576),
+        "3:4": (576, 768),
+        "21:9": (1008, 432),
+    },
+    "720p": ASPECT_RESOLUTIONS,
+}
+
+# Quality/speed presets:
+# - fast     : ~1s GPU Workbench draft (480p @ 16fps, FXAA, geometry grid lines, REALTIME H.264)
+# - balanced : ~10-19s GPU EEVEE sweet spot (540p @ 24fps, 6spp, no raytracing/secondary shadows)
+# - quality  : ~25-35s GPU EEVEE 720p HD (720p @ 24fps, 16spp, GOOD H.264)
+# - cpu-fast : sandbox/headless CPU Cycles (480p @ 16fps, 4spp, direct light, fast denoise)
+RENDER_PRESETS: Dict[str, Dict[str, object]] = {
+    "fast": {
+        "engine": "WORKBENCH",
+        "resolution_tier": "480p",
+        "fps": 16,
+        "samples": 4,
+        "denoise": False,
+        "max_bounces": 1,
+        "diffuse_bounces": 0,
+        "eevee_raytracing": False,
+        "eevee_shadow_scale": 0.5,
+        "secondary_shadows": False,
+        "workbench_aa": "FXAA",
+        "workbench_shadows": True,
+        "workbench_cavity": False,
+        "ffmpeg_preset": "REALTIME",
+        "crf": "MEDIUM",
+        "persistent_data": True,
+    },
+    "balanced": {
+        "engine": "EEVEE",
+        "resolution_tier": "540p",
+        "fps": 24,
+        "samples": 6,
+        "denoise": True,
+        "max_bounces": 1,
+        "diffuse_bounces": 0,
+        "eevee_raytracing": False,
+        "eevee_shadow_scale": 0.5,
+        "secondary_shadows": False,
+        "workbench_aa": "8",
+        "workbench_shadows": True,
+        "workbench_cavity": True,
+        "ffmpeg_preset": "REALTIME",
+        "crf": "MEDIUM",
+        "persistent_data": True,
+    },
+    "quality": {
+        "engine": "EEVEE",
+        "resolution_tier": "720p",
+        "fps": 24,
+        "samples": 16,
+        "denoise": True,
+        "max_bounces": 2,
+        "diffuse_bounces": 1,
+        "eevee_raytracing": False,
+        "eevee_shadow_scale": 1.0,
+        "secondary_shadows": True,
+        "workbench_aa": "8",
+        "workbench_shadows": True,
+        "workbench_cavity": True,
+        "ffmpeg_preset": "GOOD",
+        "crf": "MEDIUM",
+        "persistent_data": True,
+    },
+    "cpu-fast": {
+        "engine": "CYCLES",
+        "resolution_tier": "480p",
+        "fps": 16,
+        "samples": 4,
+        "denoise": True,
+        "max_bounces": 1,
+        "diffuse_bounces": 0,
+        "eevee_raytracing": False,
+        "eevee_shadow_scale": 0.5,
+        "secondary_shadows": False,
+        "workbench_aa": "FXAA",
+        "workbench_shadows": True,
+        "workbench_cavity": False,
+        "ffmpeg_preset": "REALTIME",
+        "crf": "MEDIUM",
+        "persistent_data": True,
+    },
+}
+
+
+def resolve_preset_name(preset: Optional[str]) -> str:
+    if not preset:
+        return "balanced"
+    key = preset.strip().lower().replace("_", "-")
+    aliases = {
+        "draft": "fast",
+        "turbo": "fast",
+        "workbench": "fast",
+        "default": "balanced",
+        "eevee": "balanced",
+        "hd": "quality",
+        "high": "quality",
+        "cpu": "cpu-fast",
+        "sandbox": "cpu-fast",
+    }
+    key = aliases.get(key, key)
+    if key not in RENDER_PRESETS:
+        raise ValueError(f"Unknown render preset {preset!r}. Expected one of: {', '.join(RENDER_PRESETS)}")
+    return key
+
+
+def is_gpu_render_available() -> bool:
+    """Safely probe whether GPU rendering (Metal on macOS) is reachable without crashing.
+
+    On macOS 4.x/5.x, sandboxed headless environments block Metal devices and cause
+    EEVEE/Workbench renders to segfault. Probing Cycles METAL devices returns cleanly.
+    """
+    if sys.platform != "darwin":
+        return True
+    try:
+        addon = bpy.context.preferences.addons.get("cycles")
+        if addon is None:
+            return True
+        prefs = addon.preferences
+        prev_type = getattr(prefs, "compute_device_type", "NONE")
+        prefs.compute_device_type = "METAL"
+        prefs.get_devices()
+        has_metal = any(dev.type == "METAL" for dev in prefs.devices)
+        try:
+            prefs.compute_device_type = prev_type
+        except Exception:
+            pass
+        return has_metal
+    except Exception:
+        return True
+
 
 def configure_render(
     *,
+    preset: Optional[str] = None,
     aspect: str = "16:9",
     resolution: Optional[Tuple[int, int]] = None,
-    fps: int = 24,
+    fps: Optional[int] = None,
     duration_sec: float = 5.0,
-    engine: str = "EEVEE",
-    samples: int = 16,
+    engine: Optional[str] = None,
+    samples: Optional[int] = None,
+    denoise: Optional[bool] = None,
+    ffmpeg_preset: Optional[str] = None,
+    crf: Optional[str] = None,
+    secondary_shadows: Optional[bool] = None,
+    auto_fallback_cpu: bool = True,
 ) -> Tuple[int, int]:
     """Configure Blender render engine, resolution, and frame range safely across 3.x–5.x."""
     scene = bpy.context.scene
-    w, h = resolution if resolution is not None else ASPECT_RESOLUTIONS.get(aspect, (1280, 720))
+    preset_name = resolve_preset_name(preset)
+    p = RENDER_PRESETS[preset_name]
+
+    tier_name = str(p["resolution_tier"])
+    tier_map = RESOLUTION_TIERS.get(tier_name, ASPECT_RESOLUTIONS)
+    if resolution is not None:
+        w, h = resolution
+    else:
+        w, h = tier_map.get(aspect, tier_map["16:9"])
     # H.264 requires even dimensions
     w = int(w) - (int(w) % 2)
     h = int(h) - (int(h) % 2)
 
+    eff_fps = int(fps if fps is not None else p["fps"])
+    eff_engine = str(engine if engine is not None else p["engine"]).strip().upper()
+    eff_samples = int(samples if samples is not None else p["samples"])
+    eff_denoise = bool(denoise if denoise is not None else p["denoise"])
+    eff_ffmpeg_preset = str(ffmpeg_preset if ffmpeg_preset is not None else p["ffmpeg_preset"]).upper()
+    eff_crf = str(crf if crf is not None else p["crf"]).upper()
+    eff_secondary_shadows = bool(
+        secondary_shadows if secondary_shadows is not None else p["secondary_shadows"]
+    )
+    max_bounces = int(p["max_bounces"])
+    diffuse_bounces = int(p["diffuse_bounces"])
+
     scene.render.resolution_x = w
     scene.render.resolution_y = h
     scene.render.resolution_percentage = 100
-    scene.render.fps = int(fps)
+    scene.render.fps = eff_fps
     scene.render.fps_base = 1.0
+    scene.render.use_compositing = False
+    scene.render.use_sequencer = False
+    if hasattr(scene.render, "use_persistent_data"):
+        scene.render.use_persistent_data = bool(p.get("persistent_data", True))
 
     start_frame = 1
-    end_frame = max(2, int(round(duration_sec * fps)))
+    end_frame = max(2, int(round(duration_sec * eff_fps)))
     scene.frame_start = start_frame
     scene.frame_end = end_frame
 
@@ -1197,15 +1440,26 @@ def configure_render(
     except Exception:
         pass
 
+    # Safely fall back to optimized Cycles CPU if GPU/Metal is blocked (e.g. macOS sandbox)
+    wants_gpu_engine = eff_engine in ("EEVEE", "BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "WORKBENCH", "BLENDER_WORKBENCH", "AUTO")
+    if wants_gpu_engine and auto_fallback_cpu and not is_gpu_render_available():
+        print(
+            f"GPU_FALLBACK: Metal GPU unavailable (sandboxed or headless macOS); "
+            f"falling back from {eff_engine} to optimized CYCLES CPU."
+        )
+        eff_engine = "CYCLES"
+        if samples is None:
+            eff_samples = min(eff_samples, 6)
+        max_bounces = 1
+        diffuse_bounces = 0
+
     # Pick available engine across Blender 3.6 / 4.2+ / 5.x
-    # Note: CYCLES CPU works reliably inside GPU-restricted sandboxes & headless servers.
-    eng_upper = engine.strip().upper()
-    if eng_upper == "WORKBENCH":
-        candidates = ["BLENDER_WORKBENCH", "CYCLES", "BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"]
-    elif eng_upper in ("CYCLES", "CPU", "AUTO"):
+    if eff_engine in ("WORKBENCH", "BLENDER_WORKBENCH"):
+        candidates = ["BLENDER_WORKBENCH", "BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "CYCLES"]
+    elif eff_engine in ("CYCLES", "CPU"):
         candidates = ["CYCLES", "BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "BLENDER_WORKBENCH"]
     else:
-        candidates = ["BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "CYCLES", "BLENDER_WORKBENCH"]
+        candidates = ["BLENDER_EEVEE", "BLENDER_EEVEE_NEXT", "BLENDER_WORKBENCH", "CYCLES"]
 
     for cand in candidates:
         try:
@@ -1216,26 +1470,68 @@ def configure_render(
 
     if scene.render.engine == "CYCLES":
         scene.cycles.device = "CPU"
-        scene.cycles.samples = int(samples)
+        scene.cycles.samples = eff_samples
         if hasattr(scene.cycles, "use_adaptive_sampling"):
             scene.cycles.use_adaptive_sampling = True
-            scene.cycles.adaptive_threshold = 0.05
+            scene.cycles.adaptive_threshold = 0.08 if eff_samples <= 8 else 0.05
         if hasattr(scene.cycles, "use_denoising"):
-            scene.cycles.use_denoising = True
-        scene.cycles.max_bounces = 2
-        scene.cycles.diffuse_bounces = 1
+            scene.cycles.use_denoising = eff_denoise
+        if eff_denoise:
+            if hasattr(scene.cycles, "denoising_prefilter"):
+                try:
+                    scene.cycles.denoising_prefilter = "FAST" if eff_samples <= 8 else "ACCURATE"
+                except Exception:
+                    pass
+            if hasattr(scene.cycles, "denoising_quality"):
+                try:
+                    scene.cycles.denoising_quality = "FAST" if eff_samples <= 8 else "BALANCED"
+                except Exception:
+                    pass
+        scene.cycles.max_bounces = max_bounces
+        scene.cycles.diffuse_bounces = diffuse_bounces
         scene.cycles.glossy_bounces = 0
         scene.cycles.transmission_bounces = 0
         scene.cycles.volume_bounces = 0
         scene.cycles.transparent_max_bounces = 2
     elif scene.render.engine in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
         if hasattr(scene.eevee, "taa_render_samples"):
-            scene.eevee.taa_render_samples = int(samples)
+            scene.eevee.taa_render_samples = eff_samples
+        if hasattr(scene.eevee, "use_raytracing"):
+            scene.eevee.use_raytracing = bool(p.get("eevee_raytracing", False))
+        if hasattr(scene.eevee, "shadow_resolution_scale"):
+            scene.eevee.shadow_resolution_scale = float(p.get("eevee_shadow_scale", 0.5))
     elif scene.render.engine == "BLENDER_WORKBENCH":
         scene.display.shading.light = "STUDIO"
+        if hasattr(scene.display.shading, "studio_light"):
+            for sl_name in ("studio.sl", "paint.sl", "Default"):
+                try:
+                    scene.display.shading.studio_light = sl_name
+                    break
+                except Exception:
+                    continue
         scene.display.shading.color_type = "MATERIAL"
-        scene.display.shading.show_shadows = True
-        scene.display.shading.show_cavity = True
+        scene.display.shading.show_shadows = bool(p.get("workbench_shadows", True))
+        if hasattr(scene.display.shading, "shadow_intensity"):
+            scene.display.shading.shadow_intensity = 0.28
+        if hasattr(scene.display.shading, "show_specular_highlight"):
+            scene.display.shading.show_specular_highlight = False
+        scene.display.shading.show_cavity = bool(p.get("workbench_cavity", False))
+        if hasattr(scene.display, "render_aa"):
+            try:
+                scene.display.render_aa = str(p.get("workbench_aa", "FXAA"))
+            except Exception:
+                pass
+
+    # Persist preset hints on scene for build_environment() and render_mp4()
+    scene["_previz_preset"] = preset_name
+    scene["_previz_ffmpeg_preset"] = eff_ffmpeg_preset
+    scene["_previz_crf"] = eff_crf
+    scene["_previz_secondary_shadows"] = eff_secondary_shadows
+
+    # Also update existing lights if configure_render() is called after build_environment()
+    for light in bpy.data.lights:
+        if light.name in ("FillLight", "RimLight") and hasattr(light, "use_shadow"):
+            light.use_shadow = eff_secondary_shadows
 
     return start_frame, end_frame
 
@@ -1313,7 +1609,12 @@ def save_blend(output_path: str, *, camera_view: bool = True) -> str:
     return blend_abs
 
 
-def render_mp4(output_path: str) -> str:
+def render_mp4(
+    output_path: str,
+    *,
+    ffmpeg_preset: Optional[str] = None,
+    crf: Optional[str] = None,
+) -> str:
     """Render full animation as H.264 MP4 ready for Seedance (即梦AI) upload."""
     import os
 
@@ -1326,8 +1627,12 @@ def render_mp4(output_path: str) -> str:
     img.file_format = "FFMPEG"
     scene.render.ffmpeg.format = "MPEG4"
     scene.render.ffmpeg.codec = "H264"
-    scene.render.ffmpeg.constant_rate_factor = "MEDIUM"
-    scene.render.ffmpeg.ffmpeg_preset = "GOOD"
+    eff_crf = str(crf if crf is not None else scene.get("_previz_crf", "MEDIUM")).upper()
+    eff_preset = str(
+        ffmpeg_preset if ffmpeg_preset is not None else scene.get("_previz_ffmpeg_preset", "REALTIME")
+    ).upper()
+    scene.render.ffmpeg.constant_rate_factor = eff_crf
+    scene.render.ffmpeg.ffmpeg_preset = eff_preset
     scene.render.ffmpeg.audio_codec = "NONE"
     scene.render.filepath = out_abs
     bpy.ops.render.render(animation=True)

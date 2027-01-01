@@ -47,12 +47,15 @@
 ```json
 {
   "render": {
-    "aspect": "16:9",          // 支持 "16:9"(1280x720) / "9:16"(720x1280) / "1:1"(768x768) / "4:3" / "3:4" / "21:9"
-    "resolution": [960, 540],  // 可选：显式覆盖宽高（快速 CPU 预演推荐 960x540 或 540x960；成片可用 1280x720）
-    "fps": 24,                 // 帧率，默认 24
+    "preset": "balanced",      // 预设档位："balanced"(默认，EEVEE 540p/24fps 画质速度均衡) | "fast"(Workbench 480p/16fps ~1秒草稿) | "quality"(EEVEE 720p/24fps 高清) | "cpu-fast"(Cycles CPU 480p/16fps 快渲)
+    "aspect": "16:9",          // 支持 "16:9" / "9:16" / "1:1" / "4:3" / "3:4" / "21:9"，自动匹配对应 preset 分辨率档位
     "duration_sec": 5.0,       // 时长（秒），默认 5.0
-    "engine": "CYCLES",        // "CYCLES"(沙盒/无GPU最稳，自动CPU+降噪) | "EEVEE"(有GPU最快) | "WORKBENCH"
-    "samples": 12              // 采样数：CYCLES CPU 预演 8~16 即可干净快速
+    "resolution": [960, 540],  // 可选：显式覆盖宽高（省略时由 preset + aspect 自动决定）
+    "fps": 24,                 // 可选：显式覆盖帧率（如改 16 可再提速 ~33%）
+    "engine": "EEVEE",         // 可选：显式覆盖引擎 "EEVEE" | "WORKBENCH" | "CYCLES"（macOS 沙盒无 Metal 时自动安全回退 CYCLES CPU）
+    "samples": 6,              // 可选：显式覆盖采样数（EEVEE 4~8、CYCLES CPU 4~12）
+    "denoise": true,           // 可选：仅 CYCLES 生效，false 可在纯 CPU 下大幅提速（有轻度噪点）
+    "ffmpeg_preset": "REALTIME" // 可选：H.264 编码速度 "REALTIME"(最快) | "GOOD"(体积更小) | "BEST"
   },
   "environment": {
     "style": "grid",           // "grid"(1米方格地面，运镜和步速最直观) | "studio"(纯灰白地面) | "podium"(图1同款白台座)
@@ -128,7 +131,7 @@
 
 ## 四、沙盒运行与渲染加速建议
 
-1. **所有沙盒环境通用命令模板**：
+1. **通用命令模板（支持 `--preset` 与单项 CLI 覆盖）**：
    ```bash
    BLENDER_USER_RESOURCES=/tmp/blender_user \
      /Applications/Blender.app/Contents/MacOS/Blender \
@@ -136,11 +139,19 @@
      --python skills/sd-white-model/scripts/render_previz.py -- \
      --spec scene.json \
      --output previz.mp4 \
+     --preset balanced \
      --preview-dir ./previews
    ```
-2. **速度与清晰度平衡**：
-   - **沙盒 / 无 GPU 环境（`CYCLES` CPU）**：建议先用 `960x540`（横屏）或 `540x960`（竖屏）、`samples: 8~12`、`fps: 24` 渲染，对即梦 `@视频1` 动作/运镜提取已经极其清晰，5 秒成片（120 帧）仅需约 1–2 分钟；校验构图时可先加 `--previews-only` 在 5 秒内出首/中/尾 3 张图验收。
-   - **本机非沙盒有 GPU 环境（`EEVEE`）**：设为 `"engine": "EEVEE"` + `1280x720`，5 秒 120 帧通常 10 秒内即可完成。
+   - 优先级：**CLI 命令行参数 > JSON 显式字段 > `preset` 默认值**。当显式传入 `--preset` 时，会整体覆盖 JSON 中的画质/速度字段（同时保留 `aspect` 与 `duration_sec`，并自动按新帧率换算动作/关键帧帧号），方便同一份 `scene.json` 先 `--preset fast` 1 秒看动线、定稿后 `--preset balanced` 或 `--preset quality` 出片。
+   - 支持的单项覆盖参数：`--engine EEVEE|WORKBENCH|CYCLES`、`--resolution 854x480`、`--fps 16`、`--samples 6`、`--denoise` / `--no-denoise`、`--ffmpeg-preset REALTIME|GOOD|BEST`。
+2. **4 套内置预设实测参考（5 秒双人交互场景，Apple M1 Pro + Blender 5.3）**：
+   | 预设 (`preset`) | 引擎 | 分辨率 (16:9) · 帧率 | 核心优化 | 实测 5s 耗时 | 适用场景 |
+   | :--- | :--- | :--- | :--- | :--- | :--- |
+   | **`fast`** | `WORKBENCH` | `854×480` · 16fps | `FXAA` + 几何网格线 + 明亮 Studio 光 + `REALTIME` | **约 1 秒** | 极速看走位/运镜草稿、批量生成 |
+   | **`balanced`（默认）** | `EEVEE` | `960×540` · 24fps | `6spp` + 关光追 + 辅光关阴影 + `REALTIME` | **约 15–19 秒**（改 `--fps 16` 约 9 秒） | **日常主力推荐**：画质、网格与速度均衡 |
+   | **`quality`** | `EEVEE` | `1280×720` · 24fps | `16spp` + 720p + 全光阴影 + `GOOD` | **约 50 秒** | 高清成片展示 |
+   | **`cpu-fast`** | `CYCLES` CPU | `854×480` · 16fps | `4spp` + 直射光 + 快速降噪 + 持久化缓存 | **约 55–80 秒**（加 `--no-denoise` 约 35 秒） | 无 GPU / 受限沙盒环境兜底 |
+   - **沙盒自动兜底**：若在禁用 Metal 的 macOS 沙盒内调用 `balanced`/`fast`/`quality`，脚本会无崩溃探测 GPU 不可用并自动回退到优化版 `CYCLES CPU`；首次校验构图也可先加 `--previews-only` 在几秒内出首/中/尾 3 张图。
 
 ---
 

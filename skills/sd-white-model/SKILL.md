@@ -41,7 +41,11 @@ description: >-
 ### 渲染与工作流最佳实践
 1. **先三帧验收、再出全片**：首次搭景或大改动时先加 `--previews-only`（约 5 秒出首/中/尾三帧 PNG）检查脚底贴地、构图与朝向，无误后再渲染完整 `.mp4`。
 2. **始终附带 `--save-blend`**：保留可二次手调的 `.blend` 工程，且脚本保存前会自动切至起始帧与摄像机视角。
-3. **按硬件选渲染引擎**：沙盒/无 GPU 环境默认 `CYCLES`（CPU + 降噪、`960×540`、`samples=12`）最稳零崩溃；本机有独立显卡或 Apple Silicon 且非沙盒时改 `"engine": "EEVEE"` 秒级出片。
+3. **按需选择渲染档位（默认画质与速度均衡）**：内置 4 套渲染预设 `preset`（均支持 CLI `--preset` 一键覆盖与 JSON `render.preset` 配置，按 `CLI > JSON 显式字段 > preset` 生效）：
+   - **`balanced`（默认，画质与速度均衡）**：`EEVEE` 关光追/辅光阴影、`540p`、`24fps`、`6spp`、`REALTIME` 编码；有 GPU 时 5 秒成片约 **10–19 秒**，保留完整网格地面与三点柔光；在无 GPU/macOS 沙盒环境下自动安全降级至优化版 `CYCLES CPU` 零崩溃。
+   - **`fast`（极速草稿）**：`WORKBENCH` + 自动叠加轻量几何网格线、`480p`、`16fps`、`FXAA`、`REALTIME` 编码；有 GPU 时 5 秒成片约 **1 秒**。
+   - **`quality`（高清成片）**：`EEVEE`、`720p`、`24fps`、`16spp`、`GOOD` 编码（5 秒约 50 秒）。
+   - **`cpu-fast`（纯 CPU / 沙盒专用）**：`CYCLES CPU`、`480p`、`16fps`、`4spp`、直射光（`max_bounces=1`, `diffuse_bounces=0`）、快速降噪与持久化缓存（加 `--no-denoise` 可再压低约 70% 耗时）。
 4. **多人必分色**：2 人及以上同框严格分配高对比度不同颜色（内置色差护栏自动兜底），杜绝即梦识别为同一人分身。
 
 ## 1. 标准人偶造型与参数约定
@@ -83,9 +87,10 @@ description: >-
   BLENDER_USER_RESOURCES=/tmp/blender_user <BLENDER_BIN> --background --factory-startup --python ...
   ```
   防止 Blender 读取受限的用户配置目录报错。
-- **渲染引擎选择**：
-  - 在无 GPU / macOS 沙盒拦截 Metal 环境下，**默认使用 `CYCLES` 纯 CPU 快渲**（脚本已自动配置 `device='CPU'`, `samples=12`, `max_bounces=2`, `use_denoising=True`，960×540 单帧仅约 1.5–2 秒，稳定零崩溃）。
-  - 若处于非沙盒且有 Metal/OpenGL 显卡环境，可切换 `"engine": "EEVEE"`（脚本自动兼容 3.x/5.x 的 `BLENDER_EEVEE` 与 4.2–4.5 的 `BLENDER_EEVEE_NEXT`）或 `"WORKBENCH"` 以秒级出片。
+- **渲染档位与引擎选择（支持用户指定导出方式）**：
+  - 默认使用 **`"preset": "balanced"`**（`EEVEE`、`540p`、`24fps`、`6spp`，自动关闭 EEVEE Next 光追与补光/轮廓光阴影，开启 `use_persistent_data` 与 `REALTIME` H.264 编码；跨 3.x/5.x `BLENDER_EEVEE` 与 4.2–4.5 `BLENDER_EEVEE_NEXT` 自动兼容）。
+  - 若用户指定“极速/1秒草稿”→ 用 `--preset fast`（`WORKBENCH` + 几何网格线）；指定“高清”→ `--preset quality`；指定“纯 CPU 快渲”→ `--preset cpu-fast`（还可叠加 `--engine`、`--resolution`、`--fps`、`--samples`、`--no-denoise`、`--ffmpeg-preset` 单项覆盖，切换帧率时脚本自动按比例换算关键帧）。
+  - **沙盒无 GPU 自动兜底**：在 macOS 沙盒拦截 Metal 等无 GPU 环境下，`configure_render()` 会无崩溃探测 Metal 可用性并自动回退至优化版 `CYCLES CPU`（`GPU_FALLBACK` 日志提示），不会触发闪退；若需体验秒级 `EEVEE`/`WORKBENCH`，请在原生本机终端或放开 GPU 权限执行。
 
 ### 步骤 3：生成场景配置或定制 Python 脚本
 - **标准场景（推荐，零样板代码）**：将场景写为简洁的 JSON Spec 文件，直接调用内置一键渲染器 [scripts/render_previz.py](./scripts/render_previz.py)（完整字段见 [references/blender-previz-guide.md](./references/blender-previz-guide.md) 与 [examples/scene-specs.md](./examples/scene-specs.md)）。
@@ -99,9 +104,11 @@ description: >-
      --python <SKILL_DIR>/scripts/render_previz.py -- \
      --spec scene.json \
      --output previz.mp4 \
+     --preset balanced \
      --preview-dir ./previews \
      --save-blend previz.blend
    ```
+   > 用户要求切档位时直接替换 `--preset fast|balanced|quality|cpu-fast`（或附加 `--engine` / `--fps` / `--resolution` / `--no-denoise`），无需修改 `scene.json`。
 2. **校验清单**（通过查看首/中/尾帧确认）：
    - 角色脚底是否稳落地面 `Z = 0`、无悬空或穿地？
    - 头顶与主体是否完整在画幅内、无裁切出框？

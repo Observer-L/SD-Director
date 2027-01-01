@@ -5,7 +5,10 @@ Usage:
       /Applications/Blender.app/Contents/MacOS/Blender \
       --background --factory-startup \
       --python skills/sd-white-model/scripts/render_previz.py -- \
-      --spec scene.json --output out.mp4 [--preview-dir ./previews] [--save-blend out.blend]
+      --spec scene.json --output out.mp4 \
+      [--preset balanced|fast|quality|cpu-fast] \
+      [--engine EEVEE|WORKBENCH|CYCLES] [--resolution 960x540] [--fps 24] \
+      [--preview-dir ./previews] [--save-blend out.blend]
 """
 
 from __future__ import annotations
@@ -23,6 +26,17 @@ import bpy  # noqa: E402
 import blocky_rig as br  # noqa: E402
 
 
+def _parse_resolution(raw: str) -> tuple[int, int]:
+    cleaned = raw.strip().lower().replace("×", "x").replace(",", "x")
+    parts = cleaned.split("x")
+    if len(parts) != 2:
+        raise argparse.ArgumentTypeError(f"Invalid --resolution {raw!r}; expected WIDTHxHEIGHT (e.g. 960x540)")
+    try:
+        return (int(parts[0]), int(parts[1]))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"Invalid --resolution {raw!r}; expected integers") from exc
+
+
 def parse_args() -> argparse.Namespace:
     argv = sys.argv
     if "--" in argv:
@@ -35,27 +49,104 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--preview-dir", default=None, help="Optional dir to save start/mid/end PNG previews.")
     parser.add_argument("--save-blend", default=None, help="Optional path to save the generated .blend file.")
     parser.add_argument("--previews-only", action="store_true", help="Only render PNG previews without full MP4.")
+    parser.add_argument(
+        "--preset",
+        default=None,
+        choices=["fast", "balanced", "quality", "cpu-fast"],
+        help="Override render quality/speed preset (fast=Workbench ~1s, balanced=EEVEE ~10-19s, quality=720p, cpu-fast=Cycles CPU).",
+    )
+    parser.add_argument(
+        "--engine",
+        default=None,
+        help="Override render engine (EEVEE, WORKBENCH, CYCLES, AUTO).",
+    )
+    parser.add_argument(
+        "--resolution",
+        type=_parse_resolution,
+        default=None,
+        help="Override output resolution as WIDTHxHEIGHT (e.g. 960x540 or 854x480).",
+    )
+    parser.add_argument("--fps", type=int, default=None, help="Override frame rate (e.g. 16 or 24).")
+    parser.add_argument("--samples", type=int, default=None, help="Override render sample count.")
+    denoise_group = parser.add_mutually_exclusive_group()
+    denoise_group.add_argument("--denoise", dest="denoise", action="store_true", default=None, help="Force Cycles denoising on.")
+    denoise_group.add_argument("--no-denoise", dest="denoise", action="store_false", help="Force Cycles denoising off.")
+    parser.add_argument(
+        "--ffmpeg-preset",
+        default=None,
+        choices=["REALTIME", "GOOD", "BEST"],
+        help="Override H.264 FFmpeg encoding speed preset.",
+    )
     return parser.parse_args(argv)
 
 
-def build_from_spec(spec: dict) -> tuple[int, int]:
+def _scale_frame_if_needed(frame_val: int, src_fps: int, dst_fps: int, end_frame: int) -> int:
+    if src_fps == dst_fps or src_fps <= 0:
+        return int(frame_val)
+    if frame_val <= 1:
+        return 1
+    scaled = int(round(1 + (frame_val - 1) * (dst_fps / float(src_fps))))
+    return max(1, min(end_frame, scaled))
+
+
+def build_from_spec(spec: dict, cli_overrides: dict | None = None) -> tuple[int, int]:
     br.reset_scene()
 
+    ov = cli_overrides or {}
     render_cfg = spec.get("render", {})
-    fps = int(render_cfg.get("fps", 24))
     duration_sec = float(render_cfg.get("duration_sec", 5.0))
     aspect = str(render_cfg.get("aspect", "16:9"))
-    resolution = tuple(render_cfg["resolution"]) if "resolution" in render_cfg else None
-    engine = str(render_cfg.get("engine", "CYCLES"))
-    samples = int(render_cfg.get("samples", 12))
+
+    # Precedence: CLI overrides > JSON explicit fields > preset defaults (default: balanced).
+    # When CLI --preset is explicitly supplied, it overrides JSON quality/speed fields so
+    # users can re-export any existing scene.json in fast/balanced/quality/cpu-fast mode.
+    cli_preset = ov.get("preset")
+    if cli_preset is not None:
+        preset = cli_preset
+        resolution = ov.get("resolution")
+        fps_arg = ov.get("fps")
+        engine = ov.get("engine")
+        samples = ov.get("samples")
+        denoise = ov.get("denoise")
+        ffmpeg_preset = ov.get("ffmpeg_preset")
+        crf = None
+    else:
+        preset = render_cfg.get("preset", "balanced")
+        resolution = ov.get("resolution") or (
+            tuple(render_cfg["resolution"]) if "resolution" in render_cfg else None
+        )
+        fps_arg = ov.get("fps") if ov.get("fps") is not None else (
+            int(render_cfg["fps"]) if "fps" in render_cfg else None
+        )
+        engine = ov.get("engine") or render_cfg.get("engine")
+        samples = ov.get("samples") if ov.get("samples") is not None else (
+            int(render_cfg["samples"]) if "samples" in render_cfg else None
+        )
+        denoise = ov.get("denoise") if ov.get("denoise") is not None else render_cfg.get("denoise")
+        ffmpeg_preset = ov.get("ffmpeg_preset") or render_cfg.get("ffmpeg_preset")
+        crf = render_cfg.get("crf")
 
     start_frame, end_frame = br.configure_render(
+        preset=preset,
         aspect=aspect,
         resolution=resolution,
-        fps=fps,
+        fps=fps_arg,
         duration_sec=duration_sec,
         engine=engine,
         samples=samples,
+        denoise=denoise,
+        ffmpeg_preset=ffmpeg_preset,
+        crf=crf,
+    )
+    scene = bpy.context.scene
+    fps = int(scene.render.fps)
+    json_fps = int(render_cfg.get("fps", fps))
+
+    print(
+        f"RENDER_CONFIG: preset={scene.get('_previz_preset', preset)} "
+        f"engine={scene.render.engine} res={scene.render.resolution_x}x{scene.render.resolution_y} "
+        f"fps={fps} frames={end_frame - start_frame + 1} "
+        f"ffmpeg={scene.get('_previz_ffmpeg_preset', 'REALTIME')}"
     )
 
     env_cfg = spec.get("environment", {})
@@ -65,6 +156,7 @@ def build_from_spec(spec: dict) -> tuple[int, int]:
         floor_color=env_cfg.get("floor_color", "#E6E9F0"),
         grid_color=env_cfg.get("grid_color", "#B4BDCB"),
         podium_size=tuple(env_cfg.get("podium_size", (2.2, 2.2, 0.25))),
+        geometry_grid=env_cfg.get("geometry_grid"),
     )
 
     for idx, prop in enumerate(spec.get("props", [])):
@@ -106,8 +198,18 @@ def build_from_spec(spec: dict) -> tuple[int, int]:
             motion = {"type": motion}
         if isinstance(motion, dict):
             mtype = str(motion.get("type", "idle")).lower()
-            m_start = int(motion.get("start_frame", start_frame))
-            m_end = int(motion.get("end_frame", end_frame))
+            raw_m_start = motion.get("start_frame")
+            raw_m_end = motion.get("end_frame")
+            m_start = (
+                _scale_frame_if_needed(int(raw_m_start), json_fps, fps, end_frame)
+                if raw_m_start is not None
+                else start_frame
+            )
+            m_end = (
+                _scale_frame_if_needed(int(raw_m_end), json_fps, fps, end_frame)
+                if raw_m_end is not None
+                else end_frame
+            )
             if mtype == "walk":
                 br.animate_walk(
                     rig,
@@ -174,7 +276,7 @@ def build_from_spec(spec: dict) -> tuple[int, int]:
         # Optional custom pose keyframes (can override or supplement presets)
         for kf in ch.get("keyframes", []):
             kf_copy = dict(kf)
-            frame = int(kf_copy.pop("frame"))
+            frame = _scale_frame_if_needed(int(kf_copy.pop("frame")), json_fps, fps, end_frame)
             if "root_loc" in kf_copy:
                 kf_copy["root_loc"] = tuple(kf_copy["root_loc"])
             br.pose_character(rig, frame, **kf_copy)
@@ -199,7 +301,16 @@ def main() -> None:
     with open(args.spec, "r", encoding="utf-8") as fh:
         spec = json.load(fh)
 
-    start_frame, end_frame = build_from_spec(spec)
+    cli_overrides = {
+        "preset": args.preset,
+        "engine": args.engine,
+        "resolution": args.resolution,
+        "fps": args.fps,
+        "samples": args.samples,
+        "denoise": args.denoise,
+        "ffmpeg_preset": args.ffmpeg_preset,
+    }
+    start_frame, end_frame = build_from_spec(spec, cli_overrides=cli_overrides)
 
     if args.save_blend:
         blend_abs = br.save_blend(args.save_blend, camera_view=True)
