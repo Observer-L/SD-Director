@@ -82,15 +82,19 @@ description: >-
 - Windows：`blender.exe` 或 `C:\Program Files\Blender Foundation\Blender *\blender.exe`
 
 **跨沙盒与 Blender 3.x / 4.x / 5.x 铁律**：
-- **必加环境变量与启动参数**：在 Antigravity / Codex / Claude Code 等沙盒环境中运行 Blender 时，务必使用：
+- **macOS 本机 Metal GPU 优先策略（仅提权单条渲染命令）**：在 macOS 上使用 GPU 档位（`balanced` / `fast` / `quality`，非显式 `cpu-fast`）执行本地 Blender 渲染时，**优先单独对 Blender 渲染命令申请非沙盒执行**以直连 Metal GPU，并采用便于前缀自动放行（Always Allow）的直调形态（不拼接 `&&`/`;`，不混入前置变量与文件操作）：
+  ```bash
+  <BLENDER_BIN> --background --factory-startup --python ...
+  ```
+  文件编辑、预览验收与清理等其余步骤仍留在沙盒内执行。
+- **沙盒降级与环境变量兜底**：若用户拒绝非沙盒权限、处于无审批通道的纯沙盒环境，或用户显式指定 `--preset cpu-fast` 时，回退至标准沙盒并加 `BLENDER_USER_RESOURCES=/tmp/blender_user` 运行：
   ```bash
   BLENDER_USER_RESOURCES=/tmp/blender_user <BLENDER_BIN> --background --factory-startup --python ...
   ```
-  防止 Blender 读取受限的用户配置目录报错。
+  防止 Blender 读取受限的用户配置目录报错；`configure_render()` 会无崩溃探测 Metal 不可用并自动回退至优化版 `CYCLES CPU`（`GPU_FALLBACK`），不会触发闪退。
 - **渲染档位与引擎选择（支持用户指定导出方式）**：
   - 默认使用 **`"preset": "balanced"`**（`EEVEE`、`540p`、`24fps`、`6spp`，自动关闭 EEVEE Next 光追与补光/轮廓光阴影，开启 `use_persistent_data` 与 `REALTIME` H.264 编码；跨 3.x/5.x `BLENDER_EEVEE` 与 4.2–4.5 `BLENDER_EEVEE_NEXT` 自动兼容）。
   - 若用户指定“极速/1秒草稿”→ 用 `--preset fast`（`WORKBENCH` + 几何网格线）；指定“高清”→ `--preset quality`；指定“纯 CPU 快渲”→ `--preset cpu-fast`（还可叠加 `--engine`、`--resolution`、`--fps`、`--samples`、`--no-denoise`、`--ffmpeg-preset` 单项覆盖，切换帧率时脚本自动按比例换算关键帧）。
-  - **沙盒无 GPU 自动兜底**：在 macOS 沙盒拦截 Metal 等无 GPU 环境下，`configure_render()` 会无崩溃探测 Metal 可用性并自动回退至优化版 `CYCLES CPU`（`GPU_FALLBACK` 日志提示），不会触发闪退；若需体验秒级 `EEVEE`/`WORKBENCH`，请在原生本机终端或放开 GPU 权限执行。
 
 ### 步骤 3：生成场景配置或定制 Python 脚本
 - **标准场景（推荐，零样板代码）**：将场景写为简洁的 JSON Spec 文件，直接调用内置一键渲染器 [scripts/render_previz.py](./scripts/render_previz.py)（完整字段见 [references/blender-previz-guide.md](./references/blender-previz-guide.md) 与 [examples/scene-specs.md](./examples/scene-specs.md)）。
@@ -139,6 +143,7 @@ description: >-
 
 ## 3. 按需查阅参考文档与协同 Skill
 
+- **使用指南、输入模板、4 套导出档位速查与常用控制短语**（仅在用户主动索要白模使用说明/帮助/输入模板时查阅并展示，绝不自动弹出）：[references/onboarding.md](./references/onboarding.md)
 - **JSON Spec 完整字段、Python `blocky_rig` API、坐标与旋转符号规范、参考图转坐标指南**：[references/blender-previz-guide.md](./references/blender-previz-guide.md)
 - **4 套可直接运行的场景 Spec / 脚本范例 + 配套即梦 `R2V` 提示词**：[examples/scene-specs.md](./examples/scene-specs.md)
 - **跨 Skill 协同**：

@@ -132,16 +132,27 @@
 ## 四、沙盒运行与渲染加速建议
 
 1. **通用命令模板（支持 `--preset` 与单项 CLI 覆盖）**：
-   ```bash
-   BLENDER_USER_RESOURCES=/tmp/blender_user \
+   - **macOS Metal GPU 优先（非沙盒单条直调，便于前缀 Always Allow）**：
+     ```bash
      /Applications/Blender.app/Contents/MacOS/Blender \
-     --background --factory-startup \
-     --python skills/sd-white-model/scripts/render_previz.py -- \
-     --spec scene.json \
-     --output previz.mp4 \
-     --preset balanced \
-     --preview-dir ./previews
-   ```
+       --background --factory-startup \
+       --python skills/sd-white-model/scripts/render_previz.py -- \
+       --spec scene.json \
+       --output previz.mp4 \
+       --preset balanced \
+       --preview-dir ./previews
+     ```
+   - **沙盒 / 无 GPU 降级模板**（用户拒绝非沙盒或显式选用 `--preset cpu-fast` 时，前缀加 `BLENDER_USER_RESOURCES=/tmp/blender_user`）：
+     ```bash
+     BLENDER_USER_RESOURCES=/tmp/blender_user \
+       /Applications/Blender.app/Contents/MacOS/Blender \
+       --background --factory-startup \
+       --python skills/sd-white-model/scripts/render_previz.py -- \
+       --spec scene.json \
+       --output previz.mp4 \
+       --preset balanced \
+       --preview-dir ./previews
+     ```
    - 优先级：**CLI 命令行参数 > JSON 显式字段 > `preset` 默认值**。当显式传入 `--preset` 时，会整体覆盖 JSON 中的画质/速度字段（同时保留 `aspect` 与 `duration_sec`，并自动按新帧率换算动作/关键帧帧号），方便同一份 `scene.json` 先 `--preset fast` 1 秒看动线、定稿后 `--preset balanced` 或 `--preset quality` 出片。
    - 支持的单项覆盖参数：`--engine EEVEE|WORKBENCH|CYCLES`、`--resolution 854x480`、`--fps 16`、`--samples 6`、`--denoise` / `--no-denoise`、`--ffmpeg-preset REALTIME|GOOD|BEST`。
 2. **4 套内置预设实测参考（5 秒双人交互场景，Apple M1 Pro + Blender 5.3）**：
