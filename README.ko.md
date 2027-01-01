@@ -9,7 +9,7 @@
 ## 디렉터리 구조
 
 ```text
-seedance-prompt-skill/
+SD-Director/
 ├── .gitignore
 ├── LICENSE                                 # MIT 라이선스
 ├── plugin.json                             # "name": "sd-director"
@@ -71,13 +71,13 @@ seedance-prompt-skill/
 먼저 저장소를 로컬에 클론합니다(또는 아래 범용 CLI로 한 줄 설치 가능):
 
 ```bash
-git clone https://github.com/Observer-L/seedance-prompt-skill.git ~/sd-director
+git clone https://github.com/Observer-L/SD-Director.git ~/sd-director
 ```
 
 ### 방법 1: Agent Skills 범용 CLI 원라인 설치 (Claude Code / Codex / Cursor / Windsurf 등 지원)
 
 ```bash
-npx skills add Observer-L/seedance-prompt-skill
+npx skills add Observer-L/SD-Director
 ```
 
 ### 방법 2: Claude Code

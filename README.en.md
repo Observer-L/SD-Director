@@ -9,7 +9,7 @@ Built with a lightweight **2-Skill architecture (`sd-director` + `sd-white-model
 ## Directory Structure
 
 ```text
-seedance-prompt-skill/
+SD-Director/
 ├── .gitignore
 ├── LICENSE                                 # MIT License
 ├── plugin.json                             # "name": "sd-director"
@@ -71,13 +71,13 @@ Output: <Full plan (default) / Final prompt only / Refine in place>
 First, clone the repository locally (or install directly via the universal CLI below):
 
 ```bash
-git clone https://github.com/Observer-L/seedance-prompt-skill.git ~/sd-director
+git clone https://github.com/Observer-L/SD-Director.git ~/sd-director
 ```
 
 ### Option 1: Universal Agent Skills CLI (Claude Code / Codex / Cursor / Windsurf, etc.)
 
 ```bash
-npx skills add Observer-L/seedance-prompt-skill
+npx skills add Observer-L/SD-Director
 ```
 
 ### Option 2: Claude Code

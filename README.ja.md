@@ -9,7 +9,7 @@
 ## ディレクトリ構成
 
 ```text
-seedance-prompt-skill/
+SD-Director/
 ├── .gitignore
 ├── LICENSE                                 # MIT ライセンス
 ├── plugin.json                             # "name": "sd-director"
@@ -71,13 +71,13 @@ seedance-prompt-skill/
 まずリポジトリをローカルにクローンします（または下の汎用 CLI でワンコマンド導入できます）：
 
 ```bash
-git clone https://github.com/Observer-L/seedance-prompt-skill.git ~/sd-director
+git clone https://github.com/Observer-L/SD-Director.git ~/sd-director
 ```
 
 ### 方法 1：Agent Skills 汎用 CLI で一括インストール（Claude Code / Codex / Cursor / Windsurf 等に対応）
 
 ```bash
-npx skills add Observer-L/seedance-prompt-skill
+npx skills add Observer-L/SD-Director
 ```
 
 ### 方法 2：Claude Code

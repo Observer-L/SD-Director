@@ -9,7 +9,7 @@
 ## 目录结构
 
 ```text
-seedance-prompt-skill/
+SD-Director/
 ├── .gitignore
 ├── LICENSE                                 # MIT 开源协议
 ├── plugin.json                             # "name": "sd-director"
@@ -71,13 +71,13 @@ seedance-prompt-skill/
 首先将仓库克隆到本地（或使用下方通用 CLI 一键安装）：
 
 ```bash
-git clone https://github.com/Observer-L/seedance-prompt-skill.git ~/sd-director
+git clone https://github.com/Observer-L/SD-Director.git ~/sd-director
 ```
 
 ### 方式 1：Agent Skills 通用 CLI 一键安装（支持 Claude Code / Codex / Cursor / Windsurf 等）
 
 ```bash
-npx skills add Observer-L/seedance-prompt-skill
+npx skills add Observer-L/SD-Director
 ```
 
 ### 方式 2：Claude Code
